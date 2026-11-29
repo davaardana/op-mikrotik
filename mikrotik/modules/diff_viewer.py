@@ -1,6 +1,8 @@
 """
 Menu [26] Config Diff Viewer
-Bandingkan config lokal (.rsc) dengan export dari router.
+Bandingkan config lokal (.rsc) dengan snapshot config dari router.
+Karena RouterOS v6 /export via API sering timeout, kita gunakan
+pendekatan section-by-section print untuk merekonstruksi config.
 """
 
 import os
@@ -14,16 +16,41 @@ LOCAL_RSC = os.path.normpath(
 
 
 def _fetch_router_config(api):
-    """Ambil export config dari router."""
-    result = api.talk(['/export'])
+    """
+    Ambil snapshot config dari router section-by-section.
+    Lebih reliable dari /export via API untuk RouterOS v6.
+    """
     lines = []
-    for item in result:
-        if isinstance(item, str):
-            lines.append(item)
-        elif isinstance(item, dict):
-            # beberapa versi API mengembalikan dict dengan key 'ret'
-            lines.append(item.get('ret', str(item)))
-    return '\n'.join(lines)
+
+    sections = [
+        ("/ip/address/print",             "/ip address"),
+        ("/ip/firewall/filter/print",     "/ip firewall filter"),
+        ("/ip/firewall/nat/print",        "/ip firewall nat"),
+        ("/ip/firewall/mangle/print",     "/ip firewall mangle"),
+        ("/ip/dns/print",                 "/ip dns"),
+        ("/ip/dhcp-server/print",         "/ip dhcp-server"),
+        ("/ip/dhcp-server/network/print", "/ip dhcp-server network"),
+        ("/ip/route/print",               "/ip route"),
+        ("/interface/print",              "/interface"),
+        ("/system/identity/print",        "/system identity"),
+    ]
+
+    for path, header in sections:
+        try:
+            rows = api.cmd(path)
+            if rows:
+                lines.append(f"\n# {header}")
+                for row in rows:
+                    # Format key=value pairs, skip internal .id
+                    kv = "  add " + " ".join(
+                        f"{k}={v}" for k, v in row.items()
+                        if not k.startswith('.') and v not in ('', 'false', '0')
+                    )
+                    lines.append(kv)
+        except Exception:
+            pass  # skip section yang gagal
+
+    return "\n".join(lines)
 
 
 def _read_local_config():
@@ -46,8 +73,7 @@ def _print_diff(diff_lines):
         elif line.startswith('-'):
             print(clr(line.rstrip(), C.RED))
         else:
-            # context lines — tampilkan redup
-            print(clr(line.rstrip(), C.DIM if hasattr(C, 'DIM') else C.WHITE))
+            print(clr(line.rstrip(), C.DIM))
 
 
 def run(api):
@@ -69,37 +95,34 @@ def run(api):
         nonlocal router_raw
         router_raw = _fetch_router_config(api)
 
-    run_with_spinner(_fetch, "Mengambil export config dari router...")
+    run_with_spinner("Mengambil snapshot config dari router...", _fetch)
 
-    if router_raw is None:
+    if not router_raw or not router_raw.strip():
         err("Gagal mengambil config dari router.")
         return
 
     # Pecah jadi baris
-    local_lines = local_raw.splitlines(keepends=True)
+    local_lines  = local_raw.splitlines(keepends=True)
     router_lines = router_raw.splitlines(keepends=True)
 
-    # Unified diff
     diff = list(difflib.unified_diff(
-        local_lines,
-        router_lines,
-        fromfile='mikrotik_config.rsc (lokal)',
-        tofile='router export (live)',
-        lineterm='',
+        local_lines, router_lines,
+        fromfile="config_lokal.rsc",
+        tofile="router_live.rsc",
+        lineterm=""
     ))
 
-    print()
     if not diff:
-        ok("Config router sudah sinkron dengan file lokal ✅")
-    else:
-        warn(f"Ditemukan {len(diff)} baris perbedaan:")
-        print()
-        _print_diff(diff)
-        print()
-        info("Legend: " +
-             clr("+ router (live)", C.GREEN) + "  " +
-             clr("- lokal (.rsc)", C.RED) + "  " +
-             clr("@@ context @@", C.CYAN))
+        ok("Tidak ada perbedaan — config lokal sama dengan router.")
+        return
+
+    info(f"Ditemukan {len([l for l in diff if l.startswith('+') or l.startswith('-')])} baris berbeda:\n")
+    _print_diff(diff)
 
     print()
-    input(clr("Tekan Enter untuk kembali...", C.DIM if hasattr(C, 'DIM') else C.WHITE))
+    save = input("  Simpan diff ke file? [y/N]: ").strip().lower()
+    if save == 'y':
+        diff_path = os.path.join(os.path.dirname(LOCAL_RSC), "config_diff.txt")
+        with open(diff_path, 'w', encoding='utf-8') as f:
+            f.writelines(diff)
+        ok(f"Diff disimpan ke: {diff_path}")

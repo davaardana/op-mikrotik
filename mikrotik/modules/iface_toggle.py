@@ -12,8 +12,8 @@ _WAN_IFACES = {"ether1"}
 def _list_interfaces(api):
     """Ambil dan tampilkan semua interface beserta statusnya."""
     interfaces = run_with_spinner(
-        lambda: api.cmd("/interface/print"),
         "Mengambil daftar interface...",
+        lambda: api.cmd("/interface/print"),
     )
     if interfaces is None:
         interfaces = []
@@ -96,8 +96,8 @@ def _toggle(api, interfaces):
 
     try:
         run_with_spinner(
-            lambda: api.cmd(action_path, **{".id": iface[".id"]}),
             f"Sedang {action_word} '{name}'...",
+            lambda: api.cmd(action_path, **{".id": iface[".id"]}),
         )
         # Tampilkan status sesudah toggle
         print(f"\nStatus sesudah: {new_status}")

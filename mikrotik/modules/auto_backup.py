@@ -158,7 +158,7 @@ def _setup_schedule(api):
         )
 
     try:
-        run_with_spinner(_do_add, f"Menambahkan jadwal '{name}'...")
+        run_with_spinner(f"Menambahkan jadwal '{name}'...", _do_add)
         ok(f"Jadwal backup '{name}' berhasil dibuat! ✅")
         info(f"Router akan otomatis backup setiap {interval_key} jam {start_time}.")
     except Exception as ex:
@@ -238,7 +238,7 @@ def _run_manual_backup(api):
         api.talk(['/system/backup/save', f'=name={bname}'])
 
     try:
-        run_with_spinner(_do_backup, f"Menyimpan backup '{bname}'...")
+        run_with_spinner(f"Menyimpan backup '{bname}'...", _do_backup)
         ok(f"Backup '{bname}.backup' berhasil disimpan ke storage router! ✅")
         info("Gunakan menu Files di WinBox/WebFig untuk mengunduh file backup.")
     except Exception as ex:

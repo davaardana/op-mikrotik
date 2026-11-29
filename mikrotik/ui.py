@@ -26,15 +26,18 @@ class C:
     WHITE   = "\033[97m"
 
 
-def clr(text_or_color, color_or_text=None) -> str:
+def clr(text_or_color=None, color_or_text=None) -> str:
     """
     Aplikasikan warna ANSI ke teks.
 
-    Dua mode pemanggilan:
-      1. clr(text, C.GREEN)       — text dulu, lalu ANSI code
-      2. clr("GREEN", text)       — nama warna dulu, lalu text
-         (kompatibilitas modul baru)
+    Tiga mode pemanggilan:
+      1. clr()                    — bersihkan layar (clear screen)
+      2. clr(text, C.GREEN)       — text dulu, lalu ANSI code
+      3. clr("GREEN", text)       — nama warna dulu, lalu text
     """
+    if text_or_color is None:
+        print("\033[2J\033[H", end="", flush=True)
+        return ""
     _NAME_MAP = {
         "RED": C.RED, "GREEN": C.GREEN, "YELLOW": C.YELLOW,
         "BLUE": C.BLUE, "CYAN": C.CYAN, "WHITE": C.WHITE,
