@@ -84,6 +84,22 @@ def run(api):
             print(f"  {'Allow remote req':<22}: "
                   f"{clr(d.get('allow-remote-requests','?'), C.DIM)}")
 
+        # ── Deep WAN Liveness Check ──────────────────────────
+        print(f"\n  {clr('═══ DEEP WAN LIVENESS CHECK ═══', C.BOLD + C.YELLOW)}")
+        gw_ip = dhcp_cl[0].get("gateway", "192.168.1.1") if dhcp_cl else "192.168.1.1"
+        for label, target in [("Modem Gateway", gw_ip), ("Internet (1.1.1.1)", "1.1.1.1")]:
+            try:
+                p = api.talk(["/ping", f"=address={target}", "=count=2", "=interval=0.2"])
+                last = p[-1] if p else {}
+                loss = last.get("packet-loss", "100")
+                rtt  = last.get("avg-rtt", "-")
+                if str(loss) == "0":
+                    print(f"  {clr('● TEMBUS', C.GREEN)}  {label:<20} ({target}) — {clr(rtt, C.CYAN)}")
+                else:
+                    print(f"  {clr('● PUTUS ', C.RED)}  {label:<20} ({target}) — loss {loss}%")
+            except Exception as ex:
+                print(f"  {clr('● ERROR ', C.RED)}  {label:<20} ({target}) — {ex}")
+
         # ── Traceroute ──────────────────────────────────────
         if input(
             f"\n  {clr('Traceroute ke 1.1.1.1 dari MikroTik? [y/N]: ', C.DIM)}"

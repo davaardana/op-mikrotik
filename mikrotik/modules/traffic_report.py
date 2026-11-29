@@ -230,6 +230,45 @@ def _print_report(stats: Dict, leases: Dict) -> None:
     return devices
 
 
+def _update_persistent_history(stats: Dict, leases: Dict) -> Dict[str, Dict]:
+    """Akumulasikan snapshot ke backups/traffic/history.json (lintas reboot)."""
+    os.makedirs(REPORT_DIR, exist_ok=True)
+    hist_path = os.path.join(REPORT_DIR, "history.json")
+    today = datetime.datetime.now().strftime("%Y-%m-%d")
+    hist = {"days": {}}
+    if os.path.exists(hist_path):
+        try:
+            with open(hist_path, "r", encoding="utf-8") as f:
+                hist = json.load(f)
+        except Exception:
+            hist = {"days": {}}
+
+    day_map = hist.setdefault("days", {}).setdefault(today, {})
+    for ip, s in stats.items():
+        hn, mac = leases.get(ip, ("", ""))
+        vendor = lookup_with_fallback(mac) if mac else "Unknown"
+        entry = day_map.setdefault(ip, {
+            "hostname": hn or ip,
+            "vendor": vendor,
+            "upload": 0,
+            "download": 0,
+            "packets": 0,
+        })
+        if hn:
+            entry["hostname"] = hn
+        entry["vendor"] = vendor
+        entry["upload"] += s["upload"]
+        entry["download"] += s["download"]
+        entry["packets"] += s["packets"]
+
+    try:
+        with open(hist_path, "w", encoding="utf-8") as f:
+            json.dump(hist, f, indent=2, ensure_ascii=False)
+    except Exception:
+        pass
+    return day_map
+
+
 def run(api) -> None:
     section("Traffic Report — Penggunaan Kuota per Perangkat [29]")
 
@@ -266,7 +305,7 @@ def run(api) -> None:
             local_prefix = ip[:ip.rfind('.') + 1]
             break
 
-    # 3. Agregasi & tampilkan
+    # 3. Agregasi & tampilkan snapshot saat ini
     stats = _aggregate(rows, local_prefix)
     if not stats:
         warn("Tidak ada traffic lokal yang tercatat.")
@@ -275,10 +314,20 @@ def run(api) -> None:
 
     devices = _print_report(stats, leases)
 
+    # 4. Akumulasi ke histori harian (lintas reboot)
+    day_map = _update_persistent_history(stats, leases)
+    if day_map:
+        today = datetime.datetime.now().strftime("%Y-%m-%d")
+        print(f"\n  {clr(f'📊 AKUMULASI KUOTA HARI INI ({today}) — TERSIMPAN LINTAS REBOOT:', C.BOLD + C.YELLOW)}")
+        sorted_day = sorted(day_map.items(), key=lambda x: x[1]["upload"] + x[1]["download"], reverse=True)
+        for ip, d in sorted_day[:8]:
+            tot = d["upload"] + d["download"]
+            print(f"    • {clr(ip, C.CYAN):<24} {d['hostname'][:18]:<18} "
+                  f"↑{_fmt_bytes(d['upload']):<10} ↓{_fmt_bytes(d['download']):<10} Total: {clr(_fmt_bytes(tot), C.WHITE)}")
+
     print()
-    choice = input(f"  {clr('Simpan report ke file? [y/N]: ', C.DIM)}").strip().lower()
+    choice = input(f"  {clr('Simpan snapshot terpisah ke JSON? [y/N]: ', C.DIM)}").strip().lower()
     if choice == 'y' and devices:
-        # Build vendor_map untuk save
         vendor_map = {d['ip']: d['vendor'] for d in devices}
         path = _save_report(stats, leases, vendor_map)
         if path:

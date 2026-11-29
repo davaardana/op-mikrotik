@@ -9,6 +9,7 @@ def run(api):
         ("1", "Bandwidth test antar MikroTik"),
         ("2", "Ping latency detail ke 5 host (10 paket)"),
         ("3", "Cek packet drop & error semua interface"),
+        ("4", "⚡ Jitter, Packet Loss & Quality Grade Test (15 paket)"),
         ("0", "Kembali"),
     ]
 
@@ -26,6 +27,8 @@ def run(api):
             _multi_ping(api)
         elif ch == "3":
             _error_check(api)
+        elif ch == "4":
+            _jitter_quality_test(api)
 
 
 def _bandwidth_test(api):
@@ -77,8 +80,8 @@ def _multi_ping(api):
         ("1.1.1.1",      "Cloudflare"),
         ("8.8.8.8",      "Google"),
         ("9.9.9.9",      "Quad9"),
-        ("192.168.1.1",  "Modem GM220-S"),
-        ("192.168.88.1", "MikroTik self"),
+        ("192.168.1.1",  "Modem XPON"),
+        ("10.10.10.1",   "MikroTik self"),
     ]
     print()
     print(f"  {'Host':<20} {'IP':<18} {'Min':>9} {'Avg':>9} {'Max':>9} {'Loss':>7}")
@@ -109,6 +112,43 @@ def _multi_ping(api):
 
         except Exception as e:
             print(f"  {label:<20} {ip:<18} {clr(str(e)[:30], C.RED)}")
+
+
+def _jitter_quality_test(api):
+    section("Jitter, Stability & Gaming Quality Grade [14]")
+    try:
+        res = run_with_spinner(
+            "Menguji 15 paket stabilitas ke 1.1.1.1...",
+            api.talk, ["/ping", "=address=1.1.1.1", "=count=15", "=interval=0.15"],
+        )
+        if not res:
+            err("Tidak ada respons ping.")
+            return
+        last = res[-1]
+        min_r = float(str(last.get("min-rtt", "0")).replace("ms", "") or 0)
+        avg_r = float(str(last.get("avg-rtt", "0")).replace("ms", "") or 0)
+        max_r = float(str(last.get("max-rtt", "0")).replace("ms", "") or 0)
+        loss  = int(str(last.get("packet-loss", "0")).replace("%", "") or 0)
+        jitter = max(0.0, max_r - min_r)
+
+        if loss == 0 and avg_r < 15 and jitter < 10:
+            grade, g_col = "A+ (Sangat Stabil / Ideal Gaming & Call)", C.GREEN
+        elif loss == 0 and avg_r < 35 and jitter < 25:
+            grade, g_col = "A  (Stabil)", C.GREEN
+        elif loss <= 2 and avg_r < 70:
+            grade, g_col = "B  (Cukup Baik)", C.YELLOW
+        else:
+            grade, g_col = "C/D (Kurang Stabil / Ada Jitter Tinggi)", C.RED
+
+        print()
+        print(f"  {clr('╭─ QUALITY & JITTER REPORT (1.1.1.1) ─────────────────────────────╮', C.CYAN)}")
+        print(f"  {clr('│', C.CYAN)}  Min / Avg / Max : {min_r:.1f} ms / {avg_r:.1f} ms / {max_r:.1f} ms                  {clr('│', C.CYAN)}")
+        print(f"  {clr('│', C.CYAN)}  Jitter (Max-Min): {clr(f'{jitter:.1f} ms', C.GREEN if jitter < 15 else C.YELLOW):<57} {clr('│', C.CYAN)}")
+        print(f"  {clr('│', C.CYAN)}  Packet Loss     : {clr(f'{loss}%', C.GREEN if loss == 0 else C.RED):<57} {clr('│', C.CYAN)}")
+        print(f"  {clr('│', C.CYAN)}  Grade Koneksi   : {clr(grade, g_col):<57} {clr('│', C.CYAN)}")
+        print(f"  {clr('╰' + '─' * 67 + '╯', C.CYAN)}")
+    except Exception as e:
+        err(f"Gagal uji stabilitas: {e}")
 
 
 def _error_check(api):

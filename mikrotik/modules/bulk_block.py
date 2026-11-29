@@ -105,8 +105,8 @@ def _parse_selection(raw: str, max_num: int) -> Tuple[List[int], List[str]]:
     return valid, errors
 
 
-def _block_device(api, mac: str, host: str) -> bool:
-    """Tambahkan MAC ke address-list 'blocked'."""
+def _block_device(api, mac: str, host: str, ip: str = "") -> bool:
+    """Tambahkan MAC ke address-list 'blocked' dan putus koneksi aktifnya."""
     try:
         api.talk([
             "/ip/firewall/address-list/add",
@@ -114,6 +114,11 @@ def _block_device(api, mac: str, host: str) -> bool:
             "=address=" + mac,
             "=comment=blocked-" + host,
         ])
+        if ip and ip != "-":
+            from .block import kill_active_connections
+            killed = kill_active_connections(api, ip)
+            if killed > 0:
+                info(f"  ⚡ {killed} sesi aktif milik {ip} diputus.")
         return True
     except Exception as ex:
         err(f"  Gagal blokir {host} ({mac}): {ex}")
@@ -233,8 +238,9 @@ def run(api) -> None:
             for num, l in unblocked:
                 host = l.get("host-name", l.get("comment", f"device-{num}"))
                 mac  = l.get("mac-address", "")
+                ip   = l.get("address", "")
                 print(f"  Memproses {success+1}/{len(unblocked)}: {host}...", end=" ", flush=True)
-                if _block_device(api, mac, host):
+                if _block_device(api, mac, host, ip):
                     print(clr("RED", "blocked"))
                     success += 1
                 else:
@@ -324,6 +330,7 @@ def run(api) -> None:
             for pos, (idx, l) in enumerate(selected, 1):
                 host = l.get("host-name", l.get("comment", f"device-{idx}"))
                 mac  = l.get("mac-address", "")
+                ip   = l.get("address", "")
                 print(f"  Memproses {pos}/{total}: {host}...", end=" ", flush=True)
 
                 if raw_choice == "b":
@@ -332,7 +339,7 @@ def run(api) -> None:
                         print(clr("YELLOW", "sudah blocked, dilewati"))
                         success += 1
                         continue
-                    if _block_device(api, mac, host):
+                    if _block_device(api, mac, host, ip):
                         print(clr("RED", "blocked ✓"))
                         success += 1
                     else:
