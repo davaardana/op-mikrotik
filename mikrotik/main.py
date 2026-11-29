@@ -24,7 +24,7 @@ from .modules import (
     port_forward, scheduler, user_manager, iface_toggle,
     arp_scan, routing, queue_editor, wireless, fw_toggle,
     bulk_block, diff_viewer, auto_backup, ssh_runner,
-    traffic_report,
+    traffic_report, net_config,
 )
 
 DEFAULT_HOST = "10.10.10.1"
@@ -93,6 +93,7 @@ MENU = [
     ("27", "Scheduled Backup Otomatis",        auto_backup),
     ("28", "RouterOS Command Runner (REPL)",   ssh_runner),
     ("29", "Traffic Report per Perangkat",     traffic_report),
+    ("30", "Setting Jaringan Lokal (Mac/Win)", net_config),
     # ─── Kontrol ─────────────────────────────────────────────────────
     ("r",  "Reconnect ulang",                  None),
     ("0",  "Keluar",                           None),
@@ -114,7 +115,7 @@ def print_menu():
 #  MAIN
 # ══════════════════════════════════════════════
 def main():
-    os.system("clear")
+    os.system("cls" if os.name == "nt" else "clear")
     header("MikroTik Manager v5.0 — by Antigravity")
 
     print(f"""
@@ -223,7 +224,7 @@ def main():
                 break
 
         if not matched and choice not in ("0", "r"):
-            warn(f"Pilihan '{choice}' tidak valid — masukkan angka 0–15 atau 'r'")
+            warn(f"Pilihan '{choice}' tidak valid — masukkan angka 0–30 atau 'r'")
 
 
 if __name__ == "__main__":

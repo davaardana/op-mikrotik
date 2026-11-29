@@ -32,6 +32,7 @@ from . import (
     auto_backup,
     ssh_runner,
     traffic_report,
+    net_config,
 )
 
 __all__ = [
@@ -43,5 +44,5 @@ __all__ = [
     "port_forward", "scheduler", "user_manager", "iface_toggle",
     "arp_scan", "routing", "queue_editor", "wireless", "fw_toggle",
     "bulk_block", "diff_viewer", "auto_backup", "ssh_runner",
-    "traffic_report",
+    "traffic_report", "net_config",
 ]

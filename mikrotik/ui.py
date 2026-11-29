@@ -8,8 +8,35 @@ Alias tersedia:
   bold() → teks tebal (BOLD)
   MAGENTA / PURPLE tersedia di class C
 """
+import os
+import sys
 import threading
 import time
+
+
+def _init_windows_console() -> None:
+    """Aktifkan dukungan warna ANSI & UTF-8 di Windows CMD / PowerShell."""
+    if sys.platform != "win32":
+        return
+    try:
+        if hasattr(sys.stdout, "reconfigure"):
+            sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+        if hasattr(sys.stderr, "reconfigure"):
+            sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
+    try:
+        import ctypes
+        kernel32 = ctypes.windll.kernel32
+        handle = kernel32.GetStdHandle(-11)  # STD_OUTPUT_HANDLE
+        mode = ctypes.c_ulong()
+        if kernel32.GetConsoleMode(handle, ctypes.byref(mode)):
+            kernel32.SetConsoleMode(handle, mode.value | 0x0004)  # ENABLE_VIRTUAL_TERMINAL_PROCESSING
+    except Exception:
+        os.system("")
+
+
+_init_windows_console()
 
 
 class C:

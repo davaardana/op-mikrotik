@@ -20,34 +20,79 @@ except ImportError:
     _history_index = 0
 
 
+# Shortcut: ketik angka saja → langsung jalankan command ini
 COMMON_COMMANDS = [
-    "/ip address print",
-    "/ip route print",
-    "/ip firewall nat print",
-    "/ip firewall filter print",
-    "/ip dhcp-server lease print",
-    "/interface print",
-    "/interface wireless print",
-    "/system resource print",
-    "/system identity print",
-    "/system clock print",
-    "/system scheduler print",
-    "/queue simple print",
-    "/ip neighbor print",
-    "/ip arp print",
-    "/log print",
-    "/ping 8.8.8.8 count=4",
+    ("/ip address print",              "Lihat semua IP address di router"),
+    ("/ip dhcp-server lease print",    "Lihat daftar perangkat yang konek (IP & MAC)"),
+    ("/interface print",               "Lihat semua interface (ether1, wlan1, bridge, dll)"),
+    ("/interface wireless print",      "Lihat info WiFi (SSID, channel, power)"),
+    ("/system resource print",         "Lihat CPU, RAM, uptime router"),
+    ("/system identity print",         "Lihat nama router"),
+    ("/ip dhcp-server network print",  "Lihat setting jaringan DHCP (gateway, DNS)"),
+    ("/ip firewall nat print",         "Lihat aturan NAT (port forward, masquerade)"),
+    ("/ip firewall filter print",      "Lihat aturan firewall"),
+    ("/ip route print",                "Lihat routing table (jalur internet)"),
+    ("/queue simple print",            "Lihat pengaturan bandwidth / QoS"),
+    ("/ip arp print",                  "Lihat perangkat aktif di jaringan (ARP table)"),
+    ("/log print",                     "Lihat log / catatan kejadian di router"),
+    ("/ping 8.8.8.8 count=4",         "Test koneksi internet (ping Google)"),
+    ("/ip neighbor print",             "Lihat perangkat MikroTik tetangga"),
+    ("/system clock print",            "Lihat jam & tanggal router"),
 ]
+
+# Shortcut untuk aksi yang sering dilakukan
+SHORTCUTS = {
+    "ganti ip":    "/ip address set [0] address=__IP__/24",
+    "ganti dns":   "/ip dns set servers=1.1.1.1,8.8.8.8",
+    "restart wifi":"/interface wireless disable wlan1\n/interface wireless enable wlan1",
+    "reboot":      "/system reboot",
+    "lihat ip":    "/ip address print",
+    "lihat hp":    "/ip dhcp-server lease print",
+    "lihat wifi":  "/interface wireless registration-table print",
+}
 
 
 def _print_help():
     print()
-    info("=== Perintah Umum RouterOS ===")
-    for i, cmd in enumerate(COMMON_COMMANDS, 1):
-        print(f"  {clr(str(i).rjust(2), C.CYAN)}. {cmd}")
+    print(clr("╔══════════════════════════════════════════════════════╗", C.CYAN))
+    print(clr("║         RouterOS Command Runner — BANTUAN            ║", C.CYAN))
+    print(clr("╚══════════════════════════════════════════════════════╝", C.CYAN))
     print()
-    info("Ketik 'exit' atau 'quit' untuk keluar.")
-    info("Ketik 'history' untuk lihat riwayat perintah sesi ini.")
+    print(clr("  💡 CARA PAKAI:", C.YELLOW))
+    print("     • Ketik angka  → langsung jalankan perintah lihat")
+    print("     • Ketik perintah ubah (lihat bawah) → ubah setting router")
+    print("     • Ketik 'exit' → keluar")
+    print("     • Ketik 'history' → lihat riwayat perintah")
+    print()
+    print(clr("  📋 PERINTAH LIHAT — ketik nomornya:", C.YELLOW))
+    print(f"  {'No':<4} {'Keterangan'}")
+    print("  " + "─" * 50)
+    for i, (cmd, desc) in enumerate(COMMON_COMMANDS, 1):
+        print(f"  {clr(str(i).rjust(2), C.CYAN)}   {desc}")
+    print()
+    print(clr("  ✏️  PERINTAH UBAH — ketik persis seperti ini:", C.YELLOW))
+    print("  " + "─" * 60)
+    print(f"  {clr('ganti dns 1.1.1.1', C.GREEN)}")
+    print(f"    └─ Ganti DNS router (bisa 1.1.1.1 / 8.8.8.8 / 9.9.9.9)")
+    print()
+    print(f"  {clr('ganti dns 1.1.1.1,8.8.8.8', C.GREEN)}")
+    print(f"    └─ Ganti DNS router dengan 2 server sekaligus")
+    print()
+    print(f"  {clr('ganti ip 10.10.10.1', C.GREEN)}")
+    print(f"    └─ Ganti IP router (hati-hati: koneksi akan terputus!)")
+    print()
+    print(f"  {clr('ganti wifi NAMA_BARU', C.GREEN)}")
+    print(f"    └─ Ganti nama WiFi (SSID)")
+    print()
+    print(f"  {clr('ganti nama NAMA_ROUTER', C.GREEN)}")
+    print(f"    └─ Ganti nama identitas router")
+    print()
+    print(clr("  ⚠️  PERHATIAN:", C.RED))
+    print("     'ganti ip' akan memutus koneksi — sambung ulang setelah itu.")
+    print()
+    print(clr("  ⚠️  PERHATIAN:", C.RED))
+    print("     Perintah yang mengubah IP atau reboot akan memutus koneksi.")
+    print("     Pastikan tahu apa yang dilakukan sebelum menekan Enter.")
     print()
 
 
@@ -116,14 +161,57 @@ def _format_result(result):
     print(clr(f"  Total: {len(items)} item(s)", C.CYAN))
 
 
+def _cli_to_api_words(command):
+    """
+    Konversi perintah gaya CLI RouterOS (misal '/ip address print' atau
+    '/ip dns set servers=1.1.1.1') menjadi list word API RouterOS.
+    Jika sudah format API (misal '/ip/address/print =key=val'), tetap didukung.
+    """
+    import shlex
+    try:
+        parts = shlex.split(command.strip())
+    except ValueError:
+        parts = command.strip().split()
+    if not parts:
+        return []
+
+    path_parts = []
+    args = []
+    in_args = False
+    for p in parts:
+        if not in_args and p.startswith("/"):
+            path_parts.extend(x for x in p.split("/") if x)
+        elif not in_args and "=" not in p and not p.startswith("?") and not _looks_like_ip(p):
+            # Masih bagian dari path command, misal: 'address', 'print'
+            path_parts.append(p)
+        else:
+            in_args = True
+            if p.startswith("=") or p.startswith("?"):
+                args.append(p)
+            elif "=" in p:
+                args.append(f"={p}")
+            elif _looks_like_ip(p) and path_parts == ["ping"]:
+                args.append(f"=address={p}")
+            else:
+                args.append(p)
+
+    api_path = "/" + "/".join(path_parts) if path_parts else parts[0]
+    return [api_path] + args
+
+
+def _looks_like_ip(s):
+    """Cek sederhana apakah string berbentuk IPv4."""
+    segs = s.split(".")
+    return len(segs) == 4 and all(seg.isdigit() and 0 <= int(seg) <= 255 for seg in segs)
+
+
 def _send_command(api, command):
     """Kirim perintah ke router via api.talk()."""
-    # Pecah command jadi list (api.talk butuh list)
-    parts = command.strip().split()
-    if not parts:
+    words = _cli_to_api_words(command)
+    if not words:
         return None
     try:
-        result = api.talk(parts)
+        result = api.talk(words)
         return result
     except Exception as ex:
         return [{'!trap': str(ex)}]
@@ -167,20 +255,110 @@ def run(api):
             info("Keluar dari RouterOS Runner.")
             break
 
-        if cmd.lower() == 'help':
+        if cmd.lower() in ('help', '?', 'bantuan'):
             _print_help()
             continue
 
         if cmd.lower() == 'history':
             print()
             info("=== Riwayat Perintah Sesi Ini ===")
-            for i, h in enumerate(session_history[:-1], 1):  # skip 'history' sendiri
+            for i, h in enumerate(session_history[:-1], 1):
                 print(f"  {clr(str(i).rjust(3), C.CYAN)}. {h}")
             print()
             continue
 
+        # Shortcut: ketik angka → jalankan command dari daftar
+        if cmd.isdigit():
+            idx = int(cmd) - 1
+            if 0 <= idx < len(COMMON_COMMANDS):
+                real_cmd, desc = COMMON_COMMANDS[idx]
+                print(clr(f"  ✦ Shortcut #{cmd}: {desc}", C.YELLOW))
+                cmd = real_cmd
+            else:
+                warn(f"Nomor tidak valid. Pilih 1–{len(COMMON_COMMANDS)}, atau ketik 'help'.")
+                continue
+
+        # ── Perintah ubah dalam Bahasa Indonesia ──────────────────────
+        lower = cmd.lower().strip()
+
+        if lower.startswith("ganti dns"):
+            val = cmd.strip()[len("ganti dns"):].strip()
+            if not val:
+                warn("Format: ganti dns 1.1.1.1  atau  ganti dns 1.1.1.1,8.8.8.8")
+                continue
+            try:
+                api.cmd("/ip/dns/set", servers=val)
+                api.cmd("/ip/dns/cache/flush")
+                ok(f"DNS berhasil diubah → {clr(val, C.GREEN)} (cache di-flush)")
+            except Exception as ex:
+                err(f"Gagal ganti DNS: {ex}")
+            print()
+            continue
+
+        elif lower.startswith("ganti ip"):
+            val = cmd.strip()[len("ganti ip"):].strip()
+            if not val:
+                warn("Format: ganti ip 10.10.10.1")
+                continue
+            if "/" not in val:
+                val = val + "/24"
+            warn("⚠️  Koneksi akan terputus setelah IP berhasil diubah!")
+            warn(f"   Sambung ulang ke IP baru: {val.split('/')[0]}")
+            konfirm = input(f"  {clr(f'Yakin ubah IP LAN router ke {val}? [y/N]: ', C.YELLOW)}").strip().lower()
+            if konfirm != "y":
+                info("Dibatalkan.")
+                print()
+                continue
+            try:
+                addrs = api.cmd("/ip/address/print")
+                target_id = None
+                for a in addrs:
+                    if a.get("interface") in ("bridge", "bridge-lan", "bridge1"):
+                        target_id = a.get(".id")
+                        break
+                if not target_id:
+                    for a in addrs:
+                        if a.get("interface") != "ether1" and a.get("dynamic", "false") != "true":
+                            target_id = a.get(".id")
+                            break
+                if not target_id:
+                    err("Interface LAN/bridge tidak ditemukan.")
+                else:
+                    api.cmd("/ip/address/set", numbers=target_id, address=val)
+                    ok(f"IP router berhasil diubah → {clr(val, C.GREEN)}")
+            except Exception as ex:
+                err(f"Gagal ganti IP (atau koneksi terputus karena IP berubah): {ex}")
+            print()
+            continue
+
+        elif lower.startswith("ganti wifi"):
+            val = cmd.strip()[len("ganti wifi"):].strip()
+            if not val:
+                warn("Format: ganti wifi NAMA_BARU")
+                continue
+            try:
+                api.cmd("/interface/wireless/set", numbers="wlan1", ssid=val)
+                ok(f"Nama WiFi berhasil diubah → {clr(val, C.GREEN)}")
+            except Exception as ex:
+                err(f"Gagal ganti nama WiFi: {ex}")
+            print()
+            continue
+
+        elif lower.startswith("ganti nama"):
+            val = cmd.strip()[len("ganti nama"):].strip()
+            if not val:
+                warn("Format: ganti nama NAMA_ROUTER")
+                continue
+            try:
+                api.cmd("/system/identity/set", name=val)
+                ok(f"Nama router berhasil diubah → {clr(val, C.GREEN)}")
+            except Exception as ex:
+                err(f"Gagal ganti nama router: {ex}")
+            print()
+            continue
+
         # Kirim ke router
-        print(clr(f"→ Mengirim: {cmd}", C.DIM if hasattr(C, 'DIM') else C.WHITE))
+        print(clr(f"  → Menjalankan: {cmd}", C.DIM))
         try:
             result = _send_command(api, cmd)
         except Exception as ex:
