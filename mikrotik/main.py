@@ -24,9 +24,10 @@ from .modules import (
     port_forward, scheduler, user_manager, iface_toggle,
     arp_scan, routing, queue_editor, wireless, fw_toggle,
     bulk_block, diff_viewer, auto_backup, ssh_runner,
+    traffic_report,
 )
 
-DEFAULT_HOST = "192.168.88.1"
+DEFAULT_HOST = "10.10.10.1"
 DEFAULT_USER = "admin"
 DEFAULT_PASS = ""
 
@@ -39,7 +40,7 @@ def discover_mikrotik(*subnet_prefixes) -> Optional[str]:
     Scan subnet untuk mencari MikroTik dengan port 8728 terbuka.
     BUG FIX: return type dulu 'str | None' (Python 3.10+) → sekarang Optional[str]
     """
-    prefixes = subnet_prefixes or ("192.168.88", "192.168.1")
+    prefixes = subnet_prefixes or ("10.10.10", "192.168.88", "192.168.1")
     for prefix in prefixes:
         info(f"Scanning {prefix}.1–20 untuk MikroTik (port {DEFAULT_PORT})...")
         for i in [1, 88, 2] + list(range(3, 20)):
@@ -91,6 +92,7 @@ MENU = [
     ("26", "Config Diff Viewer",               diff_viewer),
     ("27", "Scheduled Backup Otomatis",        auto_backup),
     ("28", "RouterOS Command Runner (REPL)",   ssh_runner),
+    ("29", "Traffic Report per Perangkat",     traffic_report),
     # ─── Kontrol ─────────────────────────────────────────────────────
     ("r",  "Reconnect ulang",                  None),
     ("0",  "Keluar",                           None),
@@ -119,8 +121,8 @@ def main():
   {clr('Topologi jaringan:', C.BOLD)}
   Internet → {clr('GM220-S XPON (192.168.1.1)', C.YELLOW)}
            → MikroTik ether1 (WAN)
-           → {clr('MikroTik bridge-lan (192.168.88.1)', C.GREEN)}
-           → Perangkat rumah (192.168.88.10–200)
+           → {clr('MikroTik bridge-lan (10.10.10.1)', C.GREEN)}
+           → Perangkat rumah (10.10.10.100–254)
     """)
 
     # ── Load sesi tersimpan ──────────────────────────────────
