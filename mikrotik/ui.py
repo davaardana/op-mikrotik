@@ -157,3 +157,51 @@ def bold(text: str) -> str:
     """Kembalikan teks tebal (BOLD)."""
     return f"{C.BOLD}{text}{C.RESET}"
 
+
+def visible_len(text: str) -> int:
+    """Panjang teks tanpa menghitung kode escape ANSI."""
+    import re
+    return len(re.sub(r"\033\[[0-9;]*m", "", text))
+
+
+def pad_ansi(text: str, width: int) -> str:
+    """Pad kanan teks yang mengandung kode ANSI agar lebar visualnya pas."""
+    diff = width - visible_len(text)
+    return text + (" " * diff if diff > 0 else "")
+
+
+def mini_bar(pct: int, width: int = 10) -> str:
+    """Progress bar ringkas dengan warna otomatis (hijau/kuning/merah)."""
+    pct = max(0, min(100, pct))
+    filled = round(width * pct / 100)
+    color = C.RED if pct >= 80 else C.YELLOW if pct >= 55 else C.GREEN
+    return f"{color}{'█' * filled}{C.DIM}{'░' * (width - filled)}{C.RESET}"
+
+
+def show_banner(os_label: str = "") -> None:
+    """Tampilkan splash banner DAVA OPM ala PM2 yang modern."""
+    import platform
+    if not os_label:
+        sys_name = platform.system()
+        os_label = "macOS" if sys_name == "Darwin" else "Windows" if sys_name == "Windows" else sys_name
+
+    art = [
+        (r"  ____    _ __     __ _        ___  ____  __  __ ", C.CYAN),
+        (r" |  _ \  / \\ \   / // \      / _ \|  _ \|  \/  |", C.CYAN),
+        (r" | | | |/ _ \\ \ / // _ \    | | | | |_) | |\/| |", C.BLUE),
+        (r" | |_| / ___ \\ V // ___ \   | |_| |  __/| |  | |", C.BLUE),
+        (r" |____/_/   \_\\\_//_/   \_\   \___/|_|   |_|  |_|", C.GREEN),
+    ]
+    print()
+    for line, col in art:
+        print(f"  {clr(line, C.BOLD + col)}")
+    print()
+    meta = (
+        f"  {clr('⚡ DAVA OP_MIKROTIK v5.0', C.BOLD + C.WHITE)}  "
+        f"{clr('•', C.DIM)}  {clr('30 Modul Aktif', C.GREEN)}  "
+        f"{clr('•', C.DIM)}  {clr(f'Platform: {os_label}', C.CYAN)}"
+    )
+    print(meta)
+    print(clr("  " + "─" * 58, C.DIM))
+
+
